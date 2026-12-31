@@ -1,6 +1,6 @@
 terraform {
 backend "s3" {
-  bucket= "student-mern-tfstate-683091267988"
+  bucket= "samra-s3-buket-2026"
   key    = "terraform.tfstate"
     region = "us-east-1"
   }
