@@ -38,11 +38,17 @@ jobs:
         uses: hashicorp/setup-terraform@v3
 
       - name: Terraform Import ECR
+        env:
+          TF_VAR_mongo_url: ${{ secrets.MONGO_URL }}
+          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
+          TF_VAR_admin_user: ${{ secrets.ADMIN_USER }}
+          TF_VAR_admin_password: ${{ secrets.ADMIN_PASSWORD }}
+          TF_VAR_aws_region: us-east-1
         run: |
           cd terraform
-          terraform init
-          terraform import aws_ecr_repository.frontend student-mern-frontend || true
-          terraform import aws_ecr_repository.backend student-mern-backend || true
+          terraform init -input=false
+          terraform import -input=false aws_ecr_repository.frontend student-mern-frontend || true
+          terraform import -input=false aws_ecr_repository.backend student-mern-backend || true
 
       - name: Terraform Deploy
         env:
