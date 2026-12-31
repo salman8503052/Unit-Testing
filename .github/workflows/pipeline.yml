@@ -37,22 +37,21 @@ jobs:
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
 
-      - name: Terraform Import ECR
+      - name: Cleanup Old AWS Resources
         env:
-          TF_VAR_mongo_url: ${{ secrets.MONGO_URL }}
-          TF_VAR_jwt_secret: ${{ secrets.JWT_SECRET }}
-          TF_VAR_admin_user: ${{ secrets.ADMIN_USER }}
-          TF_VAR_admin_password: ${{ secrets.ADMIN_PASSWORD }}
-          TF_VAR_aws_region: us-east-1
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: us-east-1
         run: |
-          cd terraform
-          terraform init -input=false
-          terraform import -input=false aws_ecr_repository.frontend student-mern-frontend || true
-          terraform import -input=false aws_ecr_repository.backend student-mern-backend || true
-          FE_TG=$(aws elbv2 describe-target-groups --names student-mern-fe --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null || true)
-          BE_TG=$(aws elbv2 describe-target-groups --names student-mern-be --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null || true)
-          if [ "$FE_TG" != "None" ] && [ -n "$FE_TG" ]; then terraform import -input=false aws_lb_target_group.frontend "$FE_TG" || true; fi
-          if [ "$BE_TG" != "None" ] && [ -n "$BE_TG" ]; then terraform import -input=false aws_lb_target_group.backend "$BE_TG" || true; fi
+          aws logs delete-log-group --log-group-name /ecs/student-mern-frontend || true
+          aws logs delete-log-group --log-group-name /ecs/student-mern-backend || true
+          aws iam detach-role-policy --role-name student-mern-ecs-exec --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy || true
+          aws iam delete-role --role-name student-mern-ecs-exec || true
+          aws iam detach-role-policy --role-name student-mern-ecs-task --policy-arn arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy || true
+          aws iam delete-role --role-name student-mern-ecs-task || true
+          aws elbv2 delete-target-group --target-group-arn $(aws elbv2 describe-target-groups --names student-mern-fe --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null) || true
+          aws elbv2 delete-target-group --target-group-arn $(aws elbv2 describe-target-groups --names student-mern-be --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null) || true
+          echo CLEANED
 
       - name: Terraform Deploy
         env:
