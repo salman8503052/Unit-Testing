@@ -49,6 +49,10 @@ jobs:
           terraform init -input=false
           terraform import -input=false aws_ecr_repository.frontend student-mern-frontend || true
           terraform import -input=false aws_ecr_repository.backend student-mern-backend || true
+          FE_TG=$(aws elbv2 describe-target-groups --names student-mern-fe --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null || true)
+          BE_TG=$(aws elbv2 describe-target-groups --names student-mern-be --query 'TargetGroups[0].TargetGroupArn' --output text 2>/dev/null || true)
+          if [ "$FE_TG" != "None" ] && [ -n "$FE_TG" ]; then terraform import -input=false aws_lb_target_group.frontend "$FE_TG" || true; fi
+          if [ "$BE_TG" != "None" ] && [ -n "$BE_TG" ]; then terraform import -input=false aws_lb_target_group.backend "$BE_TG" || true; fi
 
       - name: Terraform Deploy
         env:
