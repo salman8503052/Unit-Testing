@@ -34,6 +34,9 @@ jobs:
           docker push $REGISTRY/student-mern-frontend:latest
           docker build -t $REGISTRY/student-mern-backend:latest ./backend
           docker push $REGISTRY/student-mern-backend:latest
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+
       - name: Terraform Deploy
         env:
           TF_VAR_mongo_url: ${{ secrets.MONGO_URL }}
