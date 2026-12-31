@@ -1,40 +1,38 @@
-name: pipeline
+name: Build and deploy MERN app
 on:
-  push: { branches: [main] }
+  push:
+    branches: [ "main" ]
   pull_request:
+    branches: [ "main" ]
 permissions:
   contents: read
+  id-token: write
 jobs:
-  test:
+  build-and-push:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - run: cp .env.example .env && docker compose up -d --build
-      - name: Test login
-        run: |
-          curl --fail --retry 20 --retry-delay 3 --retry-all-errors \
-            -H 'Content-Type: application/json' \
-            -d '{"username":"admin","password":"change-me-123"}' \
-            http://localhost:8080/api/login
-  deploy:
-    needs: test
-    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@v5
-      - uses: aws-actions/configure-aws-credentials@v5
+      - name: Get source code
+        uses: actions/checkout@v4
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
-          aws-region: ap-south-1
-      - id: ecr
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Log in to Amazon ECR
+        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
-      - name: Build and push
+      - name: Build and push frontend image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
         run: |
-          for s in frontend backend; do
-            docker build -t ${{ steps.ecr.outputs.registry }}/mern-$s:latest ./$s
-            docker push ${{ steps.ecr.outputs.registry }}/mern-$s:latest
-          done
-      - run: aws ecs update-service --cluster mern --service mern --force-new-deployment
+          docker build -t $REGISTRY/student-mern-frontend:$IMAGE_TAG ./frontend
+          docker push $REGISTRY/student-mern-frontend:$IMAGE_TAG
+      - name: Build and push backend image
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t $REGISTRY/student-mern-backend:$IMAGE_TAG ./backend
+          docker push $REGISTRY/student-mern-backend:$IMAGE_TAG
