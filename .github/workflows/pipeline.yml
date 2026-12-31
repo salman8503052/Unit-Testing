@@ -1,4 +1,5 @@
 name: Build and deploy MERN app
+on:name: Build and deploy MERN app
 on:
   push:
     branches: [main]
@@ -13,32 +14,62 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Backend test
-        run: cd backend && npm ci && npm test || echo "no backend tests"
-      - name: Frontend build test
-        run: cd frontend && npm ci && npm run build
+      - run: cd backend && npm ci && npm test || echo "no backend tests"
+      - run: cd frontend && npm ci && npm run build
   deploy:
     needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Configure AWS credentials using OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
           aws-region: us-east-1
-      - name: Log in to Amazon ECR
-        uses: aws-actions/amazon-ecr-login@v2
-      - name: Build and push frontend image
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push
         env:
           REGISTRY: 683091267988.dkr.ecr.us-east-1.amazonaws.com
         run: |
           docker build -t $REGISTRY/student-mern-frontend:latest ./frontend
           docker push $REGISTRY/student-mern-frontend:latest
-      - name: Build and push backend image
+          docker build -t $REGISTRY/student-mern-backend:latest ./backend
+          docker push $REGISTRY/student-mern-backend:latest
+      - name: Terraform Deploy
+        run: |
+          cd terraform
+          terraform init
+          terraform apply -auto-approve -var mongo_url="${{ secrets.MONGO_URL }}" -var jwt_secret="${{ secrets.JWT_SECRET }}" -var admin_user="${{ secrets.ADMIN_USER }}" -var admin_password="${{ secrets.ADMIN_PASSWORD }}"
+  push:
+    branches: [main]
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: cd backend && npm ci && npm test || echo "no backend tests"
+      - run: cd frontend && npm ci && npm run build
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-1
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push
         env:
           REGISTRY: 683091267988.dkr.ecr.us-east-1.amazonaws.com
         run: |
+          docker build -t $REGISTRY/student-mern-frontend:latest ./frontend
+          docker push $REGISTRY/student-mern-frontend:latest
           docker build -t $REGISTRY/student-mern-backend:latest ./backend
           docker push $REGISTRY/student-mern-backend:latest
       - name: Terraform Deploy
